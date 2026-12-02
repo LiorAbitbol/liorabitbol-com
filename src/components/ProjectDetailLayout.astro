@@ -4,11 +4,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 interface Props {
 	name: string;
 	label: string;
-	status: string;
 	summary: string;
 }
 
-const { name, label, status, summary } = Astro.props;
+const { name, label, summary } = Astro.props;
 ---
 
 <BaseLayout title={`${name} | Lior Abitbol`} description={`${name}: ${summary}`}>
@@ -16,12 +15,9 @@ const { name, label, status, summary } = Astro.props;
 		<header class="project-hero">
 			<a class="back-link" href="/#projects">← Back to projects</a>
 			<p class="section-kicker">{label}</p>
-			<div class="hero-row">
-				<div>
-					<h1>{name}</h1>
-					<p>{summary}</p>
-				</div>
-				<span class="status">{status}</span>
+			<div>
+				<h1>{name}</h1>
+				<p>{summary}</p>
 			</div>
 		</header>
 
@@ -47,19 +43,14 @@ const { name, label, status, summary } = Astro.props;
 	}
 
 	.back-link:hover {
-		color: var(--clay);
+		color: var(--accent);
 	}
 
 	.project-hero {
 		padding-bottom: clamp(2.5rem, 6vw, 4.5rem);
 	}
 
-	.hero-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 2rem;
-		align-items: start;
-	}
+
 
 	.project-page h1 {
 		margin: 0.45rem 0 1rem;
@@ -73,16 +64,7 @@ const { name, label, status, summary } = Astro.props;
 		font-size: clamp(1.12rem, 2vw, 1.32rem);
 	}
 
-	.status {
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		background: var(--surface);
-		color: var(--accent-dark);
-		font-size: 0.82rem;
-		font-weight: 780;
-		padding: 0.35rem 0.7rem;
-		white-space: nowrap;
-	}
+
 
 	.project-section {
 		border-top: 1px solid var(--line);
@@ -217,13 +199,4 @@ const { name, label, status, summary } = Astro.props;
 		color: var(--paper);
 	}
 
-	@media (max-width: 760px) {
-		.hero-row {
-			grid-template-columns: 1fr;
-		}
-
-		.status {
-			width: fit-content;
-		}
-	}
 </style>

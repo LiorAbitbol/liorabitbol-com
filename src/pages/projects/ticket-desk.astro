@@ -1,0 +1,114 @@
+---
+import ProjectDetailLayout from "../../components/ProjectDetailLayout.astro";
+import { projects } from "../../data/projects";
+
+const project = projects.find((project) => project.slug === "ticket-desk")!;
+---
+
+<ProjectDetailLayout name={project.name} label={project.label} summary={project.summary}>
+	<section class="project-section">
+		<p class="section-kicker">What it is</p>
+		<h2>Ticket Desk is an API-first service for experimenting with approval workflows between applications.</h2><div class="section-stack"><p>Built under Abitbol Labs, it provides a standalone integration target for requesting approval and recording completed work. Consuming applications execute the work; Ticket Desk owns the ticket state and history.</p></div>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Core Goal</p>
+		<p class="section-text">Provide a small, reusable service for approval decisions, execution outcomes, and traceable workflow state.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Why I built it</p>
+		<p class="section-text">Ticket Desk provides a practical setting for exploring backend engineering through a bounded application: explicit API contracts, persistent state, and lifecycle rules that must hold when requests compete.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Design Goals</p>
+		<ul class="narrative-list">
+			<li>Clear boundaries: separate approval tracking from execution.</li>
+			<li>Transactional integrity: persist ticket changes and history events together.</li>
+			<li>Predictable conflicts: reject invalid transitions without modifying stored data.</li>
+			<li>Small scope: provide an independent service rather than a library embedded in each consumer.</li>
+		</ul>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">The Problem</p>
+		<p class="section-text">Approval and execution are different steps. A service must track both consistently, including when callers compete to change the same ticket or when saving an event fails.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">The Solution</p>
+		<p class="section-text">Applications create tickets and poll for a decision. A separate caller approves or rejects the request. After approval, the application performs the work and closes the ticket with success or failure. Open tickets can also be cancelled; terminal tickets cannot be reopened.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Architecture</p>
+		<ul class="narrative-list">
+			<li>FastAPI and Pydantic handle HTTP contracts and input validation.</li>
+			<li>Synchronous SQLAlchemy sessions connect to PostgreSQL; Alembic manages schema changes.</li>
+			<li>Conditional database updates check the source state at write time, preventing competing actions from both succeeding.</li>
+			<li>Ticket updates and event insertions commit together; a failed event write rolls back the state change.</li>
+			<li>Docker Compose supports local operation, with an alternative Docker Desktop Kubernetes deployment.</li>
+		</ul>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Current Capabilities</p>
+		<ul class="narrative-list">
+			<li>Create tickets and retrieve their ordered history.</li>
+			<li>Approve, reject, cancel, and close tickets with guarded transitions.</li>
+			<li>Filter lists by status and environment, with pagination.</li>
+			<li>Record caller labels, timestamps, comments, and execution outcomes.</li>
+			<li>Test persistence, competing actions, and rollback behavior against disposable PostgreSQL databases.</li>
+		</ul>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Example Workflow</p>
+		<p class="section-text">A deployment application requests approval for a staging change. It polls for the decision, executes the approved deployment, and reports its outcome. Ticket Desk records the workflow without running the deployment itself.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Current State</p>
+		<p class="section-text">The initial experimental backend milestone is complete. Production use is outside its scope. Actor labels are supplied by callers without authentication; workflow responsibilities are not enforced authorization roles.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Roadmap</p>
+		<p class="section-text">The documentation identifies authentication and a lightweight UI as possible extensions. Readiness checks and handling work that never reports completion remain open considerations, not implemented capabilities or committed delivery dates.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Key Learnings</p>
+		<ul class="narrative-list">
+			<li>State checks belong inside the database update when callers can race.</li>
+			<li>History is part of correctness: an action and its event must succeed or fail together.</li>
+			<li>Failure-injection and competing-request tests verify guarantees that successful requests alone cannot establish.</li>
+		</ul>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Why it matters</p>
+		<p class="section-text">A small approval service makes service boundaries, lifecycle design, and transaction integrity concrete. These engineering concerns remain relevant as application scope grows.</p>
+	</section>
+
+	<section class="project-section">
+		<p class="section-kicker">Technology</p>
+		<ul class="narrative-list">
+			<li>Python, FastAPI, and Pydantic</li>
+			<li>PostgreSQL, SQLAlchemy, and Alembic</li>
+			<li>Pytest, Ruff, and mypy</li>
+			<li>Docker Compose and Kubernetes</li>
+		</ul>
+	</section>
+
+	<section class="project-section link-section">
+		<p class="section-kicker">Links</p>
+		<ul class="project-links">
+			<li><a href="https://github.com/abitbol-labs/ticket-desk" target="_blank" rel="noreferrer">GitHub repository</a></li>
+			<li><a href="https://github.com/abitbol-labs/ticket-desk/blob/main/docs/design.md" target="_blank" rel="noreferrer">Design docs</a></li>
+			<li><a href="https://github.com/abitbol-labs/ticket-desk/blob/main/docs/requirements.md" target="_blank" rel="noreferrer">Requirements</a></li>
+			<li><a href="https://github.com/abitbol-labs" target="_blank" rel="noreferrer">Abitbol Labs</a></li>
+		</ul>
+	</section>
+</ProjectDetailLayout>

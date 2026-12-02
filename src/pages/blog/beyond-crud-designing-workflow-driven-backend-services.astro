@@ -1,0 +1,289 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+ title="Beyond CRUD: Designing Workflow-Driven Backend Services | Lior Abitbol"
+ description="Designing workflow-driven backend services with state integrity, concurrency protection, transactional consistency, reliable execution, and observability."
+>
+ <article class="post">
+  <header>
+   <a class="back-link" href="/blog">Back to Engineering Notes</a>
+   <p class="section-kicker"><time datetime="2026-12-02">December 2, 2026</time></p>
+   <h1>Beyond CRUD: Designing Workflow-Driven Backend Services</h1>
+   <p>When business processes demand more than data persistence.</p>
+  </header>
+  <div class="post-body">
+<p>Many backend applications begin with a relatively simple architecture: a client communicates with an API, the API performs database operations, and the results are returned to the client. For many applications, this is perfectly sufficient.</p>
+<p>However, when an application becomes responsible for managing a business process rather than simply managing data, additional architectural considerations emerge. State integrity, concurrency, reliable execution, failure recovery, and observability become increasingly important.</p>
+<p>The challenge is determining when these requirements justify additional architectural complexity.</p>
+<h2>1. Managing Data vs. Managing Business Processes</h2>
+<p>Traditional CRUD operations — Create, Read, Update, and Delete — provide a straightforward mechanism for managing persistent data.</p>
+<p>Consider a ticket management application. A traditional CRUD API might expose an endpoint that allows a client to update a ticket:</p>
+<pre tabindex="0" aria-label="http code example"><code class="language-http">PATCH /tickets/123</code></pre>
+<pre tabindex="0" aria-label="json code example"><code class="language-json">&#123;
+    "status": "APPROVED"
+&#125;</code></pre>
+<p>While this approach can work, it exposes the ticket's state directly as a mutable property.</p>
+<p>A workflow-driven approach instead allows the client to express its intent:</p>
+<pre tabindex="0" aria-label="http code example"><code class="language-http">POST /tickets/123/approve</code></pre>
+<p>The distinction is subtle but important. Rather than instructing the backend to modify a field, the client requests a business operation.</p>
+<p>The backend becomes responsible for determining whether the operation is permitted, what business rules apply, and what additional actions need to occur.</p>
+<p>This protects the integrity of the application's state while removing the burden of implementing business rules from the client.</p>
+<h2>2. Establishing Domain Ownership of Business Rules</h2>
+<p>Business rules should be defined independently of the mechanism through which they are invoked.</p>
+<p>In a ticket management system, a ticket might support the following lifecycle:</p>
+<ul><li>A submitted ticket can be approved or rejected.</li><li>An approved ticket can be closed.</li><li>A rejected or closed ticket cannot transition to another state.</li></ul>
+<p>These rules can be represented declaratively in Python:</p>
+<pre tabindex="0" aria-label="python code example"><code class="language-python">VALID_TRANSITIONS = &#123;
+    TicketStatus.SUBMITTED: &#123;
+        TicketStatus.APPROVED,
+        TicketStatus.REJECTED,
+    &#125;,
+    TicketStatus.APPROVED: &#123;
+        TicketStatus.CLOSED,
+    &#125;,
+    TicketStatus.REJECTED: set(),
+    TicketStatus.CLOSED: set(),
+&#125;</code></pre>
+<p>The domain model becomes responsible for validating state transitions, rather than distributing that logic across API endpoints.</p>
+<p>This separation becomes increasingly valuable as an application grows. Whether an operation originates from a REST API, a command-line interface, a background worker, or an AI agent, the same business rules should apply.</p>
+<p>The interface may change, but the underlying business rules remain consistent.</p>
+<h2>3. Protecting State Under Concurrent Execution</h2>
+<p>Validating a state transition in the domain model is necessary, but it does not guarantee correctness under concurrent execution.</p>
+<p>Imagine two clients retrieve the same submitted ticket. One attempts to approve it while the other attempts to reject it.</p>
+<p>Both requests may initially pass domain validation because both observe the same starting state.</p>
+<p>To prevent conflicting updates, the persistence layer must also participate in protecting the application's state.</p>
+<p>One approach is an atomic conditional write:</p>
+<pre tabindex="0" aria-label="sql code example"><code class="language-sql">UPDATE tickets
+SET status = 'APPROVED'
+WHERE id = 123
+  AND status = 'SUBMITTED';</code></pre>
+<p>The update succeeds only if the ticket remains in the expected state at the time of modification.</p>
+<p>If another transaction has already changed the state, the operation affects zero rows and the application can return an appropriate conflict response.</p>
+<p>This establishes an important separation of responsibilities: the domain model defines permissible transitions, while the persistence layer ensures those transitions remain valid under concurrent execution.</p>
+<p>For more complex workflows, a version attribute can provide additional protection against concurrent modifications.</p>
+<h2>4. Separating Business State from Execution State</h2>
+<p>A business operation does not always end with a database update.</p>
+<p>Approving a ticket might also require notifying an external system, initiating a deployment, or triggering another business process.</p>
+<p>These operations introduce dependencies that may not be immediately available or reliable.</p>
+<p>Rather than treating the entire operation as a single synchronous request, I would consider separating the business state from the execution state.</p>
+<p>For example:</p>
+<p><strong>Business state</strong></p>
+<pre tabindex="0" aria-label="text code example"><code class="language-text">Ticket #123: APPROVED</code></pre>
+<p><strong>Execution state</strong></p>
+<pre tabindex="0" aria-label="text code example"><code class="language-text">Operation: Notify external system
+Status: RETRYING
+Attempts: 2</code></pre>
+<p>The ticket's approval and the delivery of its downstream notification represent two distinct concerns.</p>
+<p>By maintaining a durable record of the downstream operation, the system can track its progress, retry failures, verify successful completion, and recover from interruptions.</p>
+<p>If the downstream operation is a prerequisite for approval, rather than a consequence of approval, an intermediate business state may be necessary.</p>
+<p>The correct model depends on the semantics of the business process.</p>
+<h2>5. Maintaining Transactional Consistency</h2>
+<p>Separating business state from execution state introduces another potential failure scenario.</p>
+<p>Consider a service that performs two operations:</p>
+<ol><li>Update the ticket to <code>APPROVED</code>.</li><li>Record that an external system needs to be notified.</li></ol>
+<p>If the application crashes between these operations, the ticket could be approved without any record of the pending notification.</p>
+<p>When both records reside in the same transactional database, this can be addressed by performing both writes within a single database transaction.</p>
+<pre tabindex="0" aria-label="sql code example"><code class="language-sql">BEGIN;
+
+UPDATE tickets
+SET status = 'APPROVED'
+WHERE id = 123
+  AND status = 'SUBMITTED';
+
+INSERT INTO outbox (
+    ticket_id,
+    event_type,
+    status
+)
+VALUES (
+    123,
+    'TICKET_APPROVED',
+    'PENDING'
+);
+
+COMMIT;</code></pre>
+<p>The application must verify that the conditional update succeeded before inserting the outbox record. Otherwise, the transaction should be rolled back.</p>
+<p>Either both changes are committed or neither is.</p>
+<p>This is the foundation of the transactional outbox pattern. A separate process can subsequently relay the recorded event or execute the pending operation independently of the original API request.</p>
+<p>The architecture introduces additional components, but it also eliminates an important category of partial failures.</p>
+<h2>6. Designing for Idempotency and Reconciliation</h2>
+<p>Durable execution introduces another challenge: an operation may be attempted more than once.</p>
+<p>Suppose a background worker successfully invokes an external system but crashes before recording the successful outcome.</p>
+<p>When the worker restarts, the operation still appears incomplete.</p>
+<p>Blindly retrying the request could result in duplicate execution or unintended side effects.</p>
+<p>Where possible, I prefer an approach that reconciles the desired state with the actual state of the external system.</p>
+<p>A worker could follow this sequence:</p>
+<ol><li>Retrieve the pending operation.</li><li>Query the external system.</li><li>Determine whether the desired outcome has already been achieved.</li><li>Perform the operation only if necessary.</li><li>Verify the outcome.</li><li>Record successful completion.</li></ol>
+<p>This approach is particularly useful in infrastructure automation and enterprise integrations, where the desired state of a resource can often be inspected.</p>
+<p>However, reconciliation alone is not sufficient in every scenario. Concurrent execution, eventually consistent systems, and operations without an observable outcome introduce additional challenges.</p>
+<p>Idempotency keys, conditional writes, and coordinated worker execution can provide complementary protections.</p>
+<p>The objective is to achieve and verify the intended outcome rather than simply assume that executing a command produced the desired result.</p>
+<h2>7. Choosing Between Synchronous and Asynchronous Execution</h2>
+<p>Not every business workflow requires asynchronous processing, a messaging platform, or a dedicated workflow engine.</p>
+<p>When evaluating whether to introduce asynchronous execution, I consider several operational requirements:</p>
+<ul><li>How long does the operation take to complete?</li><li>How long can the client reasonably wait?</li><li>What request volume must the system support?</li><li>Is the workload predictable or bursty?</li><li>How reliable are the external dependencies?</li><li>What happens when an operation fails?</li></ul>
+<p>An operation that completes reliably within milliseconds or a few seconds may be an appropriate candidate for synchronous execution.</p>
+<p>An infrastructure deployment that could take an hour is a different problem entirely.</p>
+<p>Asynchronous architectures can decouple producers from consumers, buffer incoming requests, support independent scaling, and provide durable failure recovery.</p>
+<p>However, they also introduce operational complexity. Queues need to be managed, workers need to be monitored, retries need to be controlled, and clients need a mechanism to determine the outcome of their requests.</p>
+<p>High request volume alone does not justify asynchronous execution. The decision should be based on the characteristics of the workload and the guarantees the system needs to provide.</p>
+<h2>8. Making Workflows Observable</h2>
+<p>Once an operation becomes asynchronous, the original HTTP response can no longer communicate its final outcome.</p>
+<p>The application needs a mechanism that allows clients to track the lifecycle of their requests.</p>
+<p>One approach is to assign each operation a unique identifier and maintain a durable record of its execution state.</p>
+<p>An API might initially return an HTTP <code>202 Accepted</code> response:</p>
+<pre tabindex="0" aria-label="json code example"><code class="language-json">&#123;
+    "operation_id": "8f42c1a9",
+    "status": "PENDING"
+&#125;</code></pre>
+<p>The client can subsequently query the operation:</p>
+<pre tabindex="0" aria-label="http code example"><code class="language-http">GET /operations/8f42c1a9</code></pre>
+<p>The response could provide additional information:</p>
+<pre tabindex="0" aria-label="json code example"><code class="language-json">&#123;
+    "operation_id": "8f42c1a9",
+    "status": "RETRYING",
+    "current_step": "notify_external_system",
+    "attempts": 2
+&#125;</code></pre>
+<p>Beyond exposing the current state to clients, recording state transitions, timestamps, execution attempts, and errors provides valuable operational visibility.</p>
+<p>The operation identifier can also be propagated through structured logs and correlated with distributed traces, allowing engineers to investigate a request across multiple system boundaries.</p>
+<p>At the system level, metrics such as processing latency, queue depth, failure rates, and retry rates provide visibility into the overall health of the workflow.</p>
+<p>Observability should be treated as part of the architecture rather than an afterthought.</p>
+<h2>9. Testing the Guarantees of the Architecture</h2>
+<p>A workflow-driven service requires a testing strategy that validates more than successful API responses.</p>
+<p>I generally approach testing at three levels.</p>
+<p><strong>Unit testing</strong></p>
+<p>Validate domain behavior, permitted state transitions, business rules, input validation, and failure handling independently of external infrastructure.</p>
+<p><strong>Integration testing</strong></p>
+<p>Validate interactions between components, including API endpoints, database transactions, conditional writes, and persistence behavior.</p>
+<p><strong>End-to-end testing</strong></p>
+<p>Execute complete business workflows from the client's perspective, such as creating, approving, and closing a ticket.</p>
+<p>Beyond these categories, it is important to explicitly test the failure scenarios that motivated the architectural decisions:</p>
+<ul><li>Concurrent attempts to approve and reject the same ticket.</li><li>Invalid state transitions.</li><li>Failures occurring within database transactions.</li><li>Unavailable downstream systems.</li><li>Interrupted background execution.</li><li>Duplicate operation attempts.</li><li>Recovery after a temporary failure.</li></ul>
+<p>The objective is not simply to achieve high code coverage. It is to establish confidence that the system provides the guarantees it was designed to deliver.</p>
+<h2>10. Architecture Should Be Proportional to Business Risk</h2>
+<p>I don't believe every backend application needs a workflow engine, message queue, transactional outbox, or sophisticated orchestration layer.</p>
+<p>Architecture should be driven by the problem we are trying to solve.</p>
+<p>For applications where failures are easily recoverable, operational impact is limited, and business rules are relatively simple, a traditional CRUD architecture may be entirely sufficient.</p>
+<p>However, when an application becomes responsible for business-critical processes that require strict state integrity, reliable execution, traceability, and recovery from partial failures, additional architectural mechanisms become increasingly valuable.</p>
+<p>There is also a distinction between modeling a business workflow and orchestrating its execution. A simple domain model may be sufficient to govern business state transitions, while a complex, long-running deployment process may justify a dedicated workflow engine.</p>
+<p>These are architectural choices that should be evaluated independently.</p>
+<p>Ultimately, the objective is not to build the most sophisticated architecture possible.</p>
+<p><strong>It is to build the simplest architecture that provides the level of assurance the business requires.</strong></p>
+  </div>
+ </article>
+</BaseLayout>
+
+<style>
+	.post {
+		width: min(820px, calc(100% - 2rem));
+		margin: 0 auto;
+		padding: clamp(3rem, 7vw, 5.5rem) 0;
+	}
+
+	.back-link {
+		display: inline-block;
+		margin-bottom: 2rem;
+		color: var(--muted);
+		text-decoration: none;
+	}
+
+	h1 {
+		margin: 0.5rem 0 1rem;
+		font-size: clamp(2.7rem, 6vw, 5rem);
+		line-height: 1;
+	}
+
+	header > p:last-child {
+		color: var(--muted);
+		font-size: clamp(1.12rem, 2vw, 1.35rem);
+	}
+
+		.post-body {
+			display: grid;
+			gap: 1.15rem;
+			margin-top: 2.5rem;
+			color: var(--muted);
+			font-size: 1.08rem;
+			line-height: 1.72;
+		}
+
+	.post-body h2 {
+		margin: 1.3rem 0 0;
+		font-size: clamp(1.6rem, 3vw, 2.2rem);
+		line-height: 1.1;
+	}
+
+		.post-body p {
+			color: inherit;
+		}
+
+		.post-body strong {
+			color: var(--ink);
+			font-weight: 730;
+		}
+
+		.post-body ul, .post-body ol {
+			display: grid;
+			gap: 0.45rem;
+			margin: 0;
+			padding-left: 1.2rem;
+			color: inherit;
+		}
+
+		.post-body li::marker {
+			color: var(--accent-dark);
+		}
+
+		.post-body code {
+			border: 1px solid var(--line);
+			border-radius: 5px;
+			background: var(--surface);
+			color: var(--accent-dark);
+			font-family: inherit;
+			font-size: 0.95em;
+			font-weight: 650;
+			padding: 0.08rem 0.28rem;
+		}
+
+		.post-body blockquote {
+			margin: 0.2rem 0;
+			border-left: 3px solid var(--accent-dark);
+			background: color-mix(in srgb, var(--surface) 82%, var(--paper));
+			padding: 0.9rem 1rem;
+		}
+
+		.post-body blockquote p {
+			color: var(--ink);
+			font-weight: 650;
+		}
+
+		.post-body em {
+			color: var(--ink);
+		}
+	
+ .post-body { min-width: 0; }
+ .post-body > * { min-width: 0; }
+ .post-body pre {
+  margin: 0;
+  padding: 1rem;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 1.6;
+ }
+ .post-body pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9rem;
+  font-weight: 400;
+ }
+ .post-body pre:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+ </style>

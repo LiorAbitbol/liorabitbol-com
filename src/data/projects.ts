@@ -1,11 +1,19 @@
 export const projects = [
 	{
+		slug: "ticket-desk",
+		name: "Ticket Desk",
+		label: "Backend services",
+		status: "Experimental",
+		summary:
+			"An experimental approval-workflow API built with FastAPI and PostgreSQL, with transactional persistence, concurrency-safe lifecycle transitions, and an audit history.",
+	},
+	{
 		slug: "policy-mesh",
 		name: "Policy Mesh",
 		label: "AI Governance",
-		status: "Active",
+		status: "Educational experiment",
 		summary:
-			"Governed AI control plane for observable, policy-driven access to local and cloud-based LLMs.",
+			"An experimental gateway for policy-driven routing across local and cloud LLM providers, with explicit decisions and audit history.",
 	},
 	{
 		slug: "stacklayer",
@@ -13,7 +21,7 @@ export const projects = [
 		label: "Platform Lab",
 		status: "Active",
 		summary:
-			"Reproducible platform engineering environment for exploring IDP, GitOps, observability, and DevEx patterns.",
+			"A reproducible Kubernetes lab for exploring application delivery, GitOps, and observability.",
 	},
 	{
 		slug: "linktuate",

@@ -1,53 +1,28 @@
 # liorabitbol.com
 
-Personal professional website for Lior Abitbol, built with Astro.
-
-The site presents platform engineering work, developer experience projects, a resume, and blog writing around infrastructure operating models, AI-enabled engineering systems, governance-as-code, and internal platforms.
+Personal professional website for Lior Abitbol, built with Astro and plain CSS. Focused on software engineering, Python backend services, APIs, enterprise integrations, and developer platforms.
 
 ## Site Sections
 
-- `/` - Homepage with professional positioning, projects, resume summary, and blog preview.
-- `/resume` - Resume page covering platform engineering, DevEx, AWS automation, governance-as-code, enterprise infrastructure, and technical leadership.
-- `/projects/[slug]` - Dedicated project pages generated from shared project data.
-- `/blog` - Blog index.
-- `/blog/terraform-modules-are-an-operating-model` - First blog post.
+- `/`: introduction, Abitbol Labs and Linktuate, three featured projects, and professional experience summary.
+- `/resume`: experience, capabilities, independent work, categorized technologies, and education.
+- `/projects/ticket-desk`, `/projects/policy-mesh`, `/projects/stacklayer`: featured projects.
+- `/projects/linktuate`, `/projects/terralens`: additional project pages.
+- `/blog`: Engineering Notes index (the URL is intentionally unchanged).
+- `/blog/beyond-crud-designing-workflow-driven-backend-services`: Beyond CRUD, dated December 2, 2026.
+- `/blog/terraform-modules-are-an-operating-model`: Terraform module strategy article.
 
-## Project Structure
+## Source Structure
 
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src/
-│   ├── data/
-│   │   └── projects.ts
-│   ├── layouts/
-│   │   └── BaseLayout.astro
-│   └── pages/
-│       ├── index.astro
-│       ├── resume.astro
-│       ├── blog/
-│       │   ├── index.astro
-│       │   └── terraform-modules-are-an-operating-model.astro
-│       └── projects/
-│           └── [slug].astro
-├── AGENTS.md
-├── package.json
-└── README.md
-```
+- `src/layouts/BaseLayout.astro`: shared shell, metadata, navigation, footer, and global styles.
+- `src/data/projects.ts`: project card metadata.
+- `src/components/ProjectDetailLayout.astro`: shared project page shell/styles.
+- `src/pages/projects/*.astro`: five explicit project pages with authored detail content; no dynamic route template.
+- `src/pages/index.astro` and `src/pages/resume.astro`: homepage and resume content/layout.
+- `src/pages/blog/`: Engineering Notes index and two articles.
+- `public/favicon.svg`: custom favicon.
 
-## Content Notes
-
-Project cards and project detail pages are driven from `src/data/projects.ts`.
-
-Current projects:
-
-- Policy Mesh - deterministic AI control plane for auditable model routing.
-- StackLayer - reproducible Kubernetes platform lab.
-- Linktuate - website validation tool, in progress.
-- TerraLens - Terraform analysis tool, coming soon.
-
-The shared page shell, global styles, navigation, footer, and core design tokens live in `src/layouts/BaseLayout.astro`.
+Project cards and page summaries should remain consistent. Ticket Desk is an experimental approval-workflow API; Policy Mesh is an experimental LLM routing gateway; StackLayer is a Kubernetes lab. Linktuate is an experimental product initiative; TerraLens is planned work.
 
 ## Development
 
@@ -79,10 +54,16 @@ $env:ASTRO_TELEMETRY_DISABLED='1'; npm.cmd run preview
 
 PowerShell may block `npm.ps1`, so `npm.cmd` is used in the examples.
 
-## Working Notes
+## Appearance and Publishing
 
-- Keep the site simple: Astro pages, shared data, and plain CSS.
-- Run `npm.cmd run build` before considering changes complete.
-- Prefer project-specific content in `src/data/projects.ts` instead of hardcoding individual project pages.
-- Keep copy focused on platform engineering, developer experience, AI systems, governance, automation, and infrastructure.
-- `AGENTS.md` contains a fuller project handoff for future coding sessions.
+The approved palette uses white surfaces, a soft gray background, charcoal headings, slate body text, and muted blue accents. Color tokens live in `BaseLayout.astro`; layout and spacing were preserved during the palette change.
+
+The production build generates ten static pages in `dist`. Cloudflare Pages builds from the GitHub source when changes reach the configured production branch (`main` per the runbook); there is no need to commit or manually upload `dist`. See the [deployment runbook](docs/deployment.md) for release and verification steps.
+
+## Maintenance
+
+- Run the build before considering work complete; do not edit generated `dist` output.
+- Keep `.tmp/` private and ignored. It contains the authoritative Word resume and local backups, not public assets.
+- Follow [AGENTS.md](AGENTS.md) for approved content and design decisions.
+- See [documentation](docs/README.md) for modernization status and deployment instructions.
+- Commit, push, and deployment require an explicit request; changes are currently local.
